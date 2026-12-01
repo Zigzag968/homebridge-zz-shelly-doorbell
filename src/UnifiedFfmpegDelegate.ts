@@ -359,7 +359,10 @@ export class CustomStreamFfmpegDelegate implements CameraStreamingDelegate {
     // Mise à l'échelle pour le snapshot HomeKit (le crop est déjà appliqué par go2rtc).
     const vf = `scale=1920:1080:force_original_aspect_ratio=decrease`;
     // -rtsp_transport tcp : évite les images corrompues sur les flux RTSP/HEVC en UDP.
-    const ffmpegArgs = `-rtsp_transport tcp -i ${this.customStreamUrl} -frames:v 1 -vf ${vf} -f mjpeg -hide_banner -loglevel error -`;
+    // Source is a local go2rtc restream whose first seconds are replayed from a cache, so a bounded
+    // analysis lets ffmpeg start sending video after about 0.16 s instead of probing for up to 5 s.
+    // A margin is kept because a tiny probesize can miss SPS/PPS.
+    const ffmpegArgs = `-rtsp_transport tcp -probesize 1000000 -analyzeduration 500000 -i ${this.customStreamUrl} -frames:v 1 -vf ${vf} -f mjpeg -hide_banner -loglevel error -`;
     this.log.info(`[${this.cameraName}] FFmpeg snapshot command: ffmpeg ${ffmpegArgs}`);
 
     const args = ffmpegArgs.split(' ');
@@ -425,6 +428,10 @@ export class CustomStreamFfmpegDelegate implements CameraStreamingDelegate {
       '-fflags', 'nobuffer',      // ne pas accumuler de paquets en entrée
       '-flags', 'low_delay',
       '-reorder_queue_size', '0', // TCP déjà ordonné
+      // Source is a local go2rtc restream whose first seconds are replayed from a cache, so a bounded
+      // analysis lets ffmpeg start sending video after about 0.16 s instead of probing for up to 5 s.
+      // A margin is kept because a tiny probesize can miss SPS/PPS.
+      '-probesize', '1000000', '-analyzeduration', '500000',
       '-i', this.customStreamUrl,
       '-loglevel', 'error',
       '-an', '-sn', '-dn',
